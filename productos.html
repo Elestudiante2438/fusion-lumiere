@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Inventario Interno - Fusión Lumiere</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .inventario-form {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      margin: 20px 0;
+    }
+    .inventario-form input,
+    .inventario-form select {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 12px;
+      border: 1px solid #ddd;
+      border-radius: 6px;
+    }
+    .btn-group {
+      display: flex;
+      gap: 10px;
+    }
+    .btn-group button {
+      flex: 1;
+      padding: 10px;
+      border: none;
+      border-radius: 6px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-guardar { background: #4caf50; color: white; }
+    .btn-cancelar { background: #6c757d; color: white; }
+    .tabla-inventario {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      overflow: hidden;
+      margin-top: 20px;
+    }
+    .tabla-inventario table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .tabla-inventario th,
+    .tabla-inventario td {
+      padding: 12px 10px;
+      text-align: left;
+      border-bottom: 1px solid #eee;
+    }
+    .tabla-inventario th {
+      background: #f5f5f5;
+      font-weight: bold;
+    }
+    .acciones-btn {
+      padding: 4px 8px;
+      font-size: 0.85rem;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .editar { background: #1976d2; color: white; }
+    .borrar { background: #d32f2f; color: white; }
+  </style>
+</head>
+<body>
+
+  <!-- ENCABEZADO FIJO -->
+  <header class="navbar-fijo">
+    <div class="logo">
+      <img src="assets/logo.png" alt="Fusión Lumiere">
+    </div>
+    <nav>
+      <a href="index.html">Catálogo</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="compras.html">Compras</a>
+      <a href="productos.html">Inventario</a>
+    </nav>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="contenido-principal">
+    <h1>📦 Inventario Interno</h1>
+
+    <section class="inventario-form">
+      <h2 id="form-title">Agregar nuevo ítem de inventario</h2>
+      <form id="productoInventarioForm">
+        <input type="hidden" id="producto-id">
+        <input type="text" id="nombre-producto" placeholder="Nombre del producto (ej: Parafina lista)" required>
+        <select id="categoria" required>
+          <option value="">Categoría</option>
+          <option value="MATERIA PRIMA">Materia Prima</option>
+          <option value="INSUMOS">Insumos</option>
+          <option value="MATERIAL RESINA">Material Resina</option>
+          <option value="COLORANTES">Colorantes</option>
+          <option value="VARIOS">Varios</option>
+        </select>
+        <select id="proveedor" required></select>
+        <input type="text" id="precio-compra" placeholder="Precio de compra (ej: $8,408.00)" required>
+        <input type="number" id="stock-actual" placeholder="Stock actual" step="0.01">
+        <select id="unidad-medida" required>
+          <option value="">Unidad de medida</option>
+          <option value="KG">Kilogramo (KG)</option>
+          <option value="LITRO">Litro (L)</option>
+          <option value="UNIDAD">Unidad</option>
+          <option value="KIT">Kit</option>
+        </select>
+        <div class="btn-group">
+          <button type="submit" class="btn-guardar">Guardar</button>
+          <button type="button" class="btn-cancelar" id="btn-cancelar">Cancelar</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="tabla-inventario">
+      <h2>Ítems registrados</h2>
+      <table id="tabla-productos">
+        <thead>
+          <tr>
+            <th>Nombre</th>
+            <th>Categoría</th>
+            <th>Proveedor</th>
+            <th>Precio Compra</th>
+            <th>Stock</th>
+            <th>Unidad</th>
+            <th>Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="cuerpo-tabla"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="js/dataManager.js"></script>
+  <script>
+    let modoEdicion = false;
+    let idEdicion = null;
+
+    // Cargar proveedores en el select
+    function cargarProveedores() {
+      const select = document.getElementById('proveedor');
+      const data = dataManager.getStoredData();
+      select.innerHTML = '<option value="">Selecciona proveedor</option>';
+      data.PROVEEDORES.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.ID;
+        opt.textContent = p.NOMBRE;
+        select.appendChild(opt);
+      });
+    }
+
+    // Formatear precio de compra (con $ y separadores)
+    function formatearPrecio(valor) {
+      if (!valor) return '';
+      return '$' + Number(valor.toString().replace(/[$,]/g, '')).toLocaleString();
+    }
+
+    // Renderizar tabla
+    function renderTabla() {
+      const tbody = document.getElementById('cuerpo-tabla');
+      const data = dataManager.getStoredData();
+      tbody.innerHTML = '';
+
+      data.PRODUCTOS.forEach(p => {
+        const proveedor = data.PROVEEDORES.find(pr => pr.ID == p.PROVEEDOR_ID)?.NOMBRE || `ID ${p.PROVEEDOR_ID}`;
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${p.NOMBRE_PRODUCTO}</td>
+          <td>${p.CATEGORIA}</td>
+          <td>${proveedor}</td>
+          <td>${formatearPrecio(p.PRECIO_COMPRA)}</td>
+          <td>${p.STOCK_ACTUAL !== '?' ? p.STOCK_ACTUAL : '—'}</td>
+          <td>${p.UNIDAD_MEDIDA}</td>
+          <td>
+            <button class="acciones-btn editar" onclick="editarProducto(${p.ID})">✏️</button>
+            <button class="acciones-btn borrar" onclick="borrarProducto(${p.ID})">🗑️</button>
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+    }
+
+    // Guardar o editar
+    function guardarProducto(e) {
+      e.preventDefault();
+      const nombre = document.getElementById('nombre-producto').value.trim();
+      const categoria = document.getElementById('categoria').value;
+      const proveedorId = document.getElementById('proveedor').value;
+      const precioCompra = document.getElementById('precio-compra').value.trim();
+      const stock = document.getElementById('stock-actual').value || '?';
+      const unidad = document.getElementById('unidad-medida').value;
+
+      if (!nombre || !categoria || !proveedorId || !precioCompra || !unidad) {
+        alert('Completa todos los campos obligatorios.');
+        return;
+      }
+
+      const data = dataManager.getStoredData();
+
+      if (modoEdicion) {
+        const index = data.PRODUCTOS.findIndex(p => p.ID === idEdicion);
+        if (index !== -1) {
+          data.PRODUCTOS[index] = {
+            ID: idEdicion,
+            NOMBRE_PRODUCTO: nombre,
+            CATEGORIA: categoria,
+            PROVEEDOR_ID: parseInt(proveedorId),
+            PRECIO_COMPRA: formatearPrecio(precioCompra),
+            STOCK_ACTUAL: stock,
+            UNIDAD_MEDIDA: unidad
+          };
+        }
+      } else {
+        const nuevoId = Math.max(...data.PRODUCTOS.map(p => p.ID), 0) + 1;
+        data.PRODUCTOS.push({
+          ID: nuevoId,
+          NOMBRE_PRODUCTO: nombre,
+          CATEGORIA: categoria,
+          PROVEEDOR_ID: parseInt(proveedorId),
+          PRECIO_COMPRA: formatearPrecio(precioCompra),
+          STOCK_ACTUAL: stock,
+          UNIDAD_MEDIDA: unidad
+        });
+      }
+
+      dataManager.saveData(data);
+      renderTabla();
+      document.getElementById('productoInventarioForm').reset();
+      document.getElementById('form-title').textContent = 'Agregar nuevo ítem de inventario';
+      modoEdicion = false;
+      idEdicion = null;
+    }
+
+    // Editar
+    function editarProducto(id) {
+      const data = dataManager.getStoredData();
+      const prod = data.PRODUCTOS.find(p => p.ID === id);
+      if (!prod) return;
+
+      document.getElementById('producto-id').value = id;
+      document.getElementById('nombre-producto').value = prod.NOMBRE_PRODUCTO;
+      document.getElementById('categoria').value = prod.CATEGORIA;
+      document.getElementById('proveedor').value = prod.PROVEEDOR_ID;
+      document.getElementById('precio-compra').value = prod.PRECIO_COMPRA.replace(/[$,]/g, '');
+      document.getElementById('stock-actual').value = prod.STOCK_ACTUAL === '?' ? '' : prod.STOCK_ACTUAL;
+      document.getElementById('unidad-medida').value = prod.UNIDAD_MEDIDA;
+
+      document.getElementById('form-title').textContent = 'Editar ítem de inventario';
+      modoEdicion = true;
+      idEdicion = id;
+    }
+
+    // Borrar
+    function borrarProducto(id) {
+      if (!confirm('¿Eliminar este ítem de inventario?')) return;
+      const data = dataManager.getStoredData();
+      data.PRODUCTOS = data.PRODUCTOS.filter(p => p.ID !== id);
+      dataManager.saveData(data);
+      renderTabla();
+    }
+
+    // Inicializar
+    document.addEventListener('DOMContentLoaded', () => {
+      cargarProveedores();
+      renderTabla();
+      document.getElementById('productoInventarioForm').addEventListener('submit', guardarProducto);
+      document.getElementById('btn-cancelar').addEventListener('click', () => {
+        modoEdicion = false;
+        idEdicion = null;
+        document.getElementById('productoInventarioForm').reset();
+        document.getElementById('form-title').textContent = 'Agregar nuevo ítem de inventario';
+      });
+    });
+  </script>
+
+</body>
+</html>

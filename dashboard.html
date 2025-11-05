@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>📊 Dashboard - Fusión Lumiere</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; margin-top: 20px; }
+    .metrica { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); text-align: center; }
+    .metrica h3 { color: #9c27b0; margin-bottom: 10px; font-size: 1rem; }
+    .metrica .valor { font-size: 1.6rem; font-weight: bold; color: #e91e63; }
+    .chart-container { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); margin-top: 20px; }
+    canvas { max-height: 300px; width: 100% !important; }
+    .seccion-tabla { margin-top: 20px; background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); padding: 20px; }
+    .seccion-tabla h2 { margin-bottom: 15px; color: #9c27b0; }
+    table { width: 100%; border-collapse: collapse; }
+    table th, table td { padding: 10px; text-align: left; border-bottom: 1px solid #eee; }
+    table th { background: #fafafa; font-weight: bold; }
+    .alerta-stock { color: #d32f2f; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <header class="navbar-fijo">
+    <div class="logo">
+      <img src="assets/logo.png" alt="Fusión Lumiere">
+    </div>
+    <nav>
+      <a href="index.html">Catálogo</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="compras.html">Compras</a>
+      <a href="productos.html">Inventario</a>
+      <a href="proveedores.html">Proveedores</a>
+    </nav>
+  </header>
+  <main class="contenido-principal">
+    <h1>📊 Dashboard - Fusión Lumiere</h1>
+    <div class="dashboard-grid" id="metricas"></div>
+    <div class="chart-container">
+      <h2>Gastos por Proveedor</h2>
+      <canvas id="gastosChart"></canvas>
+    </div>
+    <div class="chart-container">
+      <h2>Stock por Categoría</h2>
+      <canvas id="stockChart"></canvas>
+    </div>
+    <div class="chart-container">
+      <h2>Margen de Ganancia Estimado</h2>
+      <canvas id="margenChart"></canvas>
+    </div>
+    <div class="seccion-tabla">
+      <h2>Últimas Compras</h2>
+      <table id="tabla-compras">
+        <thead>
+          <tr><th>Fecha</th><th>Proveedor</th><th>Factura</th><th>Total</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="seccion-tabla">
+      <h2>⚠️ Alertas de Stock Bajo</h2>
+      <table id="tabla-alertas">
+        <thead>
+          <tr><th>Producto</th><th>Categoría</th><th>Stock</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="js/dataManager.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      try {
+        const data = dataManager.getStoredData();
+        const totalGastado = data.COMPRAS.reduce((sum, c) => sum + c.TOTAL, 0);
+        const margenTotal = data.CATALOGO.reduce((sum, cat) => {
+          const prod = data.PRODUCTOS.find(p => p.NOMBRE_PRODUCTO === cat.NOMBRE_PRODUCTO);
+          if (prod) {
+            const costo = prod.PRECIO_COMPRA;
+            const venta = cat.PRECIO_VENTA;
+            const stock = parseInt(cat.STOCK_DISPONIBLE) || 0;
+            return sum + (venta - costo) * stock;
+          }
+          return sum;
+        }, 0);
+        const metricas = [
+          { label: 'Total Gastado', valor: `$${totalGastado.toLocaleString()}` },
+          { label: 'Proveedores', valor: data.PROVEEDORES.length },
+          { label: 'Productos en Catálogo', valor: data.CATALOGO.length },
+          { label: 'Margen Estimado', valor: `$${Math.round(margenTotal).toLocaleString()}` }
+        ];
+        const container = document.getElementById('metricas');
+        container.innerHTML = '';
+        metricas.forEach(m => {
+          const div = document.createElement('div');
+          div.className = 'metrica';
+          div.innerHTML = `<h3>${m.label}</h3><div class="valor">${m.valor}</div>`;
+          container.appendChild(div);
+        });
+        const gastos = {};
+        data.COMPRAS.forEach(c => {
+          const prov = data.PROVEEDORES.find(p => p.ID == c.PROVEEDOR_ID);
+          const nombre = prov ? prov.NOMBRE : `Proveedor ${c.PROVEEDOR_ID}`;
+          gastos[nombre] = (gastos[nombre] || 0) + c.TOTAL;
+        });
+        new Chart(document.getElementById('gastosChart').getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: Object.keys(gastos),
+            datasets: [{
+              label: 'Gastos ($)',
+              data: Object.values(gastos),
+              backgroundColor: '#e91e63'
+            }]
+          },
+          options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: {
+                beginAtZero: true,
+                ticks: { callback: v => '$' + v.toLocaleString() }
+              }
+            }
+          }
+        });
+        const stockCat = {};
+        data.CATALOGO.forEach(p => {
+          const cat = p.CATEGORIA;
+          const stock = parseInt(p.STOCK_DISPONIBLE) || 0;
+          stockCat[cat] = (stockCat[cat] || 0) + stock;
+        });
+        new Chart(document.getElementById('stockChart').getContext('2d'), {
+          type: 'doughnut',
+          data: {
+            labels: Object.keys(stockCat),
+            datasets: [{
+              data: Object.values(stockCat),
+              backgroundColor: ['#9c27b0','#e91e63','#2196f3','#4caf50','#ff9800','#607d8b']
+            }]
+          },
+          options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+        });
+        const margenData = data.CATALOGO.map(cat => {
+          const prod = data.PRODUCTOS.find(p => p.NOMBRE_PRODUCTO === cat.NOMBRE_PRODUCTO);
+          const venta = cat.PRECIO_VENTA;
+          const costo = prod ? prod.PRECIO_COMPRA : 0;
+          const margen = venta - costo;
+          const stock = parseInt(cat.STOCK_DISPONIBLE) || 0;
+          return { nombre: cat.NOMBRE_PRODUCTO, margen: margen > 0 ? margen * stock : 0 };
+        }).filter(i => i.margen > 0);
+        const ctx = document.getElementById('margenChart').getContext('2d');
+        if (margenData.length > 0) {
+          new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: margenData.map(i => i.nombre),
+              datasets: [{
+                label: 'Margen Estimado ($)',
+                data: margenData.map(i => i.margen),
+                backgroundColor: '#4caf50'
+              }]
+            },
+            options: {
+              responsive: true,
+              scales: {
+                y: {
+                  beginAtZero: true,
+                  ticks: { callback: v => '$' + Math.round(v).toLocaleString() }
+                }
+              }
+            }
+          });
+        } else {
+          ctx.canvas.parentNode.innerHTML = '<p style="text-align:center;color:#666;">No hay datos para calcular margen.</p>';
+        }
+        const tbodyC = document.querySelector('#tabla-compras tbody');
+        tbodyC.innerHTML = '';
+        [...data.COMPRAS].reverse().slice(0,5).forEach(c => {
+          const prov = data.PROVEEDORES.find(p => p.ID == c.PROVEEDOR_ID);
+          const row = document.createElement('tr');
+          row.innerHTML = `<td>${c.FECHA}</td><td>${prov ? prov.NOMBRE : '—'}</td><td>${c['FACTURA #']}</td><td>$${c.TOTAL.toLocaleString()}</td>`;
+          tbodyC.appendChild(row);
+        });
+        const tbodyA = document.querySelector('#tabla-alertas tbody');
+        tbodyA.innerHTML = '';
+        const alertas = data.CATALOGO.filter(p => {
+          const s = parseInt(p.STOCK_DISPONIBLE);
+          return !isNaN(s) && s <= 5 && s >= 0;
+        });
+        if (alertas.length > 0) {
+          alertas.forEach(p => {
+            const row = document.createElement('tr');
+            row.innerHTML = `<td>${p.NOMBRE_PRODUCTO}</td><td>${p.CATEGORIA}</td><td class="alerta-stock">${p.STOCK_DISPONIBLE}</td>`;
+            tbodyA.appendChild(row);
+          });
+        } else {
+          tbodyA.innerHTML = `<tr><td colspan="3" style="text-align:center;">No hay productos con stock bajo.</td></tr>`;
+        }
+      } catch (e) {
+        console.error('Error:', e);
+        document.querySelector('.contenido-principal').innerHTML = '<h2 style="color:red">Error en el dashboard</h2>';
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Fusión Lumiere</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- ENCABEZADO FIJO -->
+  <header class="navbar-fijo">
+    <div class="logo">
+      <img src="assets/logo.png" alt="Fusión Lumiere">
+    </div>
+    <nav>
+      <a href="index.html">Catálogo</a>
+      <a href="dashboard.html">Dashboard</a>
+    </nav>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="contenido-principal">
+
+    <h1>✨ Fusión Lumiere</h1>
+    <p>Artesanías en vela, resina y cerámica</p>
+
+    <!-- Formulario para añadir/editar producto -->
+    <section class="formulario-seccion">
+      <h2 id="form-titulo">Agregar nuevo producto</h2>
+      <form id="producto-form">
+        <input type="hidden" id="producto-id">
+        <input type="text" id="nombre" placeholder="Nombre del producto" required>
+        <textarea id="descripcion" placeholder="Descripción"></textarea>
+        <input type="number" id="precio" placeholder="Precio de venta ($)" required>
+        <select id="categoria">
+          <option value="Velás Premium">Velás Premium</option>
+          <option value="Velones">Velones</option>
+          <option value="Velás por mayor">Velás por mayor</option>
+          <option value="Kits Resina">Kits Resina</option>
+          <option value="Figuras Resina">Figuras Resina</option>
+          <option value="Pocillos">Pocillos</option>
+          <option value="Cerámica Decorativa">Cerámica Decorativa</option>
+        </select>
+        <label>Subir imagen:</label>
+        <input type="file" id="imagen-input" accept="image/*">
+        <img id="vista-previa" style="max-width:200px; display:none; margin-top:10px; border-radius:8px;">
+
+        <div class="form-buttons">
+          <button type="submit">Guardar</button>
+          <button type="button" id="btn-cancelar" style="display:none;">Cancelar</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Catálogo de productos -->
+    <section class="catalogo" id="catalogo"></section>
+
+  </main>
+
+  <!-- Scripts -->
+  <script src="js/dataManager.js"></script>
+  <script src="js/forms.js"></script>
+  <script>
+    // Cargar catálogo al inicio
+    document.addEventListener('DOMContentLoaded', () => {
+      renderCatalogo();
+      setupFormHandlers();
+    });
+  </script>
+
+</body>
+</html>

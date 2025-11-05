@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Registrar Compra - Fusión Lumiere</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <style>
+    .compra-form-section {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      margin: 20px 0;
+    }
+    .detalle-item {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+      align-items: end;
+    }
+    .detalle-item input, .detalle-item select {
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+    .btn-add-item {
+      background: #4caf50;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+    .total-compra {
+      font-size: 1.3rem;
+      font-weight: bold;
+      color: #e91e63;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ENCABEZADO FIJO -->
+  <header class="navbar-fijo">
+    <div class="logo">
+      <img src="assets/logo.png" alt="Fusión Lumiere">
+    </div>
+    <nav>
+      <a href="index.html">Catálogo</a>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="compras.html">Registrar Compra</a>
+    </nav>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="contenido-principal">
+    <h1>📦 Registrar Nueva Compra</h1>
+
+    <section class="compra-form-section">
+      <form id="compraForm">
+        <label>Proveedor:</label>
+        <select id="proveedorSelect" required></select>
+
+        <label>Fecha:</label>
+        <input type="date" id="fechaCompra" required>
+
+        <label>Factura #:</label>
+        <input type="text" id="facturaNumero" placeholder="Número de factura" required>
+
+        <label>Forma de pago:</label>
+        <select id="formaPago" required>
+          <option value="CONTADO">Contado</option>
+          <option value="TRASFERENCIA">Transferencia</option>
+          <option value="CUENTA AHORROS">Cuenta Ahorros</option>
+          <option value="CRÉDITO">Crédito</option>
+        </select>
+
+        <h3>Ítems de la compra</h3>
+        <div id="detalleItems"></div>
+        <button type="button" id="btnAgregarItem" class="btn-add-item">+ Agregar ítem</button>
+
+        <div class="total-compra">Total: $<span id="totalCompra">0</span></div>
+
+        <button type="submit">Guardar Compra</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="js/dataManager.js"></script>
+  <script>
+    // Cargar proveedores en el select
+    function cargarProveedores() {
+      const select = document.getElementById('proveedorSelect');
+      const data = dataManager.getStoredData();
+      select.innerHTML = '<option value="">Selecciona un proveedor</option>';
+      data.PROVEEDORES.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.ID;
+        opt.textContent = p.NOMBRE;
+        select.appendChild(opt);
+      });
+    }
+
+    // Cargar productos (del catálogo o inventario) para los ítems
+    function getProductosParaCompra() {
+      const data = dataManager.getStoredData();
+      // Combinamos CATÁLOGO (nombre visible) con PRODUCTOS (costo real si existe)
+      const catalogoMap = {};
+      data.CATALOGO.forEach(p => {
+        catalogoMap[p.ID] = p;
+      });
+
+      return data.PRODUCTOS.map(p => ({
+        id: p.ID,
+        nombre: catalogoMap[p.ID]?.NOMBRE_PRODUCTO || p.NOMBRE_PRODUCTO,
+        precioCompra: parseFloat(p.PRECIO_COMPRA.replace(/[$,]/g, '')) || 0
+      }));
+    }
+
+    // Renderizar un ítem editable
+    function renderItem(index, productoId = '', cantidad = 1, precioUnit = 0) {
+      const productos = getProductosParaCompra();
+      const itemDiv = document.createElement('div');
+      itemDiv.className = 'detalle-item';
+      itemDiv.innerHTML = `
+        <select data-id="${index}" class="item-producto">
+          <option value="">Selecciona producto</option>
+          ${productos.map(p => 
+            `<option value="${p.id}" ${p.id == productoId ? 'selected' : ''}>${p.nombre}</option>`
+          ).join('')}
+        </select>
+        <input type="number" data-id="${index}" class="item-cantidad" value="${cantidad}" min="0.1" step="0.1" placeholder="Cant.">
+        <input type="number" data-id="${index}" class="item-precio" value="${precioUnit}" min="0" step="0.01" placeholder="Precio unit.">
+        <button type="button" class="btn-borrar-item" data-index="${index}">🗑️</button>
+      `;
+      return itemDiv;
+    }
+
+    // Actualizar total
+    function actualizarTotal() {
+      let total = 0;
+      document.querySelectorAll('.detalle-item').forEach(item => {
+        const cant = parseFloat(item.querySelector('.item-cantidad').value) || 0;
+        const prec = parseFloat(item.querySelector('.item-precio').value) || 0;
+        total += cant * prec;
+      });
+      document.getElementById('totalCompra').textContent = total.toLocaleString();
+    }
+
+    // Inicializar
+    document.addEventListener('DOMContentLoaded', () => {
+      cargarProveedores();
+      const detalleContainer = document.getElementById('detalleItems');
+      let itemIndex = 0;
+
+      // Agregar primer ítem
+      detalleContainer.appendChild(renderItem(itemIndex++));
+
+      // Agregar nuevo ítem
+      document.getElementById('btnAgregarItem').addEventListener('click', () => {
+        detalleContainer.appendChild(renderItem(itemIndex++));
+      });
+
+      // Eliminar ítem
+      detalleContainer.addEventListener('click', (e) => {
+        if (e.target.classList.contains('btn-borrar-item')) {
+          e.target.parentElement.remove();
+          actualizarTotal();
+        }
+      });
+
+      // Actualizar total al cambiar cantidades o precios
+      detalleContainer.addEventListener('input', actualizarTotal);
+
+      // Guardar compra
+      document.getElementById('compraForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const proveedorId = document.getElementById('proveedorSelect').value;
+        const fecha = document.getElementById('fechaCompra').value;
+        const factura = document.getElementById('facturaNumero').value;
+        const formaPago = document.getElementById('formaPago').value;
+
+        if (!proveedorId || !fecha || !factura) {
+          alert('Completa los datos principales de la compra.');
+          return;
+        }
+
+        const items = [];
+        let total = 0;
+        document.querySelectorAll('.detalle-item').forEach(item => {
+          const productoId = item.querySelector('.item-producto').value;
+          const cantidad = parseFloat(item.querySelector('.item-cantidad').value) || 0;
+          const precioUnit = parseFloat(item.querySelector('.item-precio').value) || 0;
+          if (productoId && cantidad > 0 && precioUnit > 0) {
+            const lineaTotal = cantidad * precioUnit;
+            total += lineaTotal;
+            items.push({
+              COMPRA_ID: null, // se asignará al guardar
+              PRODUCTO: productoId,
+              CANTIDAD: cantidad,
+              PRECIO_UNITARIO: precioUnit,
+              TOTAL_LÍNEA: lineaTotal
+            });
+          }
+        });
+
+        if (items.length === 0) {
+          alert('Agrega al menos un ítem válido.');
+          return;
+        }
+
+        // Guardar en datos
+        const data = dataManager.getStoredData();
+        const nuevaCompraId = Date.now();
+        const nuevaCompra = {
+          ID: nuevaCompraId,
+          FECHA: fecha,
+          PROVEEDOR_ID: parseInt(proveedorId),
+          "FACTURA #": factura,
+          SUBTOTAL: (total / 1.19).toFixed(2), // asume IVA 19%
+          IVA: (total * 0.19).toFixed(2),
+          TOTAL: total.toFixed(2),
+          "FORMA PAGO": formaPago
+        };
+
+        // Asignar COMPRA_ID a los ítems
+        items.forEach(item => item.COMPRA_ID = nuevaCompraId);
+
+        data.COMPRAS.push(nuevaCompra);
+        data.DETALLE_COMPRAS = [...data.DETALLE_COMPRAS, ...items];
+        dataManager.saveData(data);
+
+        alert('¡Compra registrada con éxito!');
+        window.location.href = 'dashboard.html';
+      });
+    });
+  </script>
+
+</body>
+</html>
